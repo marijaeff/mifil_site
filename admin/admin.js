@@ -1,3 +1,4 @@
+import {renderLetterOrders,resetLetterOrders} from './playable-letter-orders.js';
 import {renderLetterSettings, resetLetterSettings, letterSettingsDirty} from './playable-letter-settings.js';
 import { firebaseConfig, isFirebaseConfigured } from '../firebase/config.js';
 
@@ -5,7 +6,7 @@ const $ = (id) => document.getElementById(id);
 const projectIds = ['playable-letter', 'livemo', 'our-quest', 'feel'];
 const pageIds = ['about', 'creator', 'privacy'];
 const pageName = { about: 'О MiFiL', creator: 'От создателя', privacy: 'Конфиденциальность' };
-const sectionName = { overview: 'Обзор', projects: 'Проекты', translations: 'Переводы', pages: 'Страницы', publish: 'Публикация', letter: 'Playable Letter' };
+const sectionName = { overview: 'Обзор', projects: 'Проекты', translations: 'Переводы', pages: 'Страницы', publish: 'Публикация', letter: 'Playable Letter', orders: 'Заказы Playable Letter' };
 const sourceKeys = { about: ['about', 'aboutText'], creator: ['creator', 'creatorText'], privacy: ['privacy', 'privacyText'] };
 const defaultLinks = {
   'playable-letter': 'playable-letter/',
@@ -390,6 +391,7 @@ function renderTab() {
     pages: 'Существующие информационные страницы сайта.',
     publish: 'Контроль сохранения и публикации содержимого.',
     letter: 'Управление публичными настройками подарков.',
+    orders: 'Закрытый тестовый режим заказов и выполнения.',
   };
   $('breadcrumb').textContent = sectionName[tab];
   $('page-heading-title').textContent = sectionName[tab];
@@ -402,10 +404,10 @@ function renderTab() {
     else buttonNode.removeAttribute('aria-current');
   });
   ({ overview: renderOverview, projects: renderProjects, translations: renderTranslations,
-    pages: renderPages, publish: renderPublish, letter: parent => renderLetterSettings(parent,state) })[tab](root);
-  $('save-draft-btn').hidden = tab === 'letter';
-  $('publish-btn').hidden = tab === 'letter';
-  $('state-indicator').hidden = tab === 'letter';
+    pages: renderPages, publish: renderPublish, letter: parent => renderLetterSettings(parent,state), orders: parent => renderLetterOrders(parent,state) })[tab](root);
+  $('save-draft-btn').hidden = ['letter','orders'].includes(tab);
+  $('publish-btn').hidden = ['letter','orders'].includes(tab);
+  $('state-indicator').hidden = ['letter','orders'].includes(tab);
   refreshSaveStatus();
 }
 function updateLayout() {
@@ -470,7 +472,7 @@ async function start() {
     state.db = firestoreSDK.getFirestore(app);
     authSDK.onAuthStateChanged(state.auth, async (user) => {
       if (!user) {
-        resetLetterSettings();
+        resetLetterSettings();resetLetterOrders();
         state.user = null;
         state.tab = 'overview';
         state.bundle = null;
@@ -488,6 +490,7 @@ async function start() {
           return;
         }
         state.user = user;
+        if(new URLSearchParams(location.search).get('tab')==='orders')state.tab='orders';
         showOnly('admin-app');
         await loadContent();
       } catch (error) {

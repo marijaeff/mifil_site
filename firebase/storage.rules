@@ -1,0 +1,21 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isCmsAdmin() {
+      return request.auth != null
+        && firestore.exists(/databases/(default)/documents/cmsAdmins/$(request.auth.uid));
+    }
+    // Only for a dedicated bucket with no other existing access policies.
+    // If shared, merge this function and match into the current rules.
+    match /playableLetterTestOrders/{orderId}/{fileId} {
+      allow get, delete: if isCmsAdmin();
+      allow list: if false;
+      allow create, update: if isCmsAdmin()
+        && firestore.exists(/databases/(default)/documents/playableLetterTestOrders/$(orderId))
+        && fileId.matches('f[0-9]{3}')
+        && request.resource.size > 0 && request.resource.size <= 20 * 1024 * 1024
+        && request.resource.contentType.matches('^(image/(jpeg|png|webp|gif|avif|heic|heif)|audio/(mpeg|mp3|mp4|aac|wav|x-wav|ogg|webm|flac|x-m4a|m4a|aiff|x-aiff|3gpp))$');
+    }
+    match /{allPaths=**} { allow read, write: if false; }
+  }
+}

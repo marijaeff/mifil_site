@@ -12,7 +12,7 @@ export function renderLetterSettings(root,state){
  const current=()=>generation===version&&state.user?.uid===uid&&card.isConnected;
  const ref=state.sdk.doc(state.db,'playableLetterSettings','public');
  function draw(){
-  card.replaceChildren(el('h2','Настройки Playable Letter'),el('p','Настройки публикуются отдельно от CMS. Оплата и создание заказов ещё не подключены; переключатель и лимит будут обязательны для серверной проверки на следующем этапе.'));
+  card.replaceChildren(el('h2','Настройки Playable Letter'),el('p','Настройки публикуются отдельно от CMS. Тестовые заказы доступны в отдельном разделе. Оплата и публичные заказы ещё закрыты; переключатель и лимит будут проверяться сервером при запуске продаж.'));
   const form=el('form','','pl-settings-form'), msg=el('p','','pl-settings-status');msg.setAttribute('role','status');
   const change=()=>{dirty=true;msg.textContent='Есть несохранённые изменения';};
   function check(parent,title,value,update){const l=el('label','','checkline pl-admin-toggle'),i=el('input');i.type='checkbox';i.checked=value;i.onchange=()=>{update(i.checked);change();};l.append(i,el('span',title));parent.append(l);}
