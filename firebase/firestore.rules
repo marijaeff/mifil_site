@@ -28,6 +28,35 @@ service cloud.firestore {
       allow list, create, update, delete: if false;
     }
 
+    // Public product settings only. No personal data or payment records.
+    function validLetterPackage(p) {
+      return p is map && p.keys().hasAll(['price','days'])
+        && p.keys().hasOnly(['price','days'])
+        && p.price is int && p.price >= 1 && p.price <= 1000000
+        && p.days is int && p.days >= 1 && p.days <= 365;
+    }
+    function validLetterSettings(d) {
+      return d.keys().hasAll(['schemaVersion','acceptingOrders','maxActiveOrders','packages','extras','games','styles'])
+        && d.keys().hasOnly(['schemaVersion','acceptingOrders','maxActiveOrders','packages','extras','games','styles'])
+        && d.schemaVersion is int && d.schemaVersion == 1 && d.acceptingOrders is bool
+        && d.maxActiveOrders is int && d.maxActiveOrders >= 1 && d.maxActiveOrders <= 100
+        && d.packages is map && d.packages.keys().hasOnly(['basic','standard','premium'])
+        && validLetterPackage(d.packages.basic) && validLetterPackage(d.packages.standard) && validLetterPackage(d.packages.premium)
+        && d.extras is map && d.extras.keys().hasOnly(['game','voice'])
+        && d.extras.game is int && d.extras.game >= 0 && d.extras.game <= 1000000
+        && d.extras.voice is int && d.extras.voice >= 0 && d.extras.voice <= 1000000
+        && d.games is map && d.games.keys().hasOnly(['g1','g2','g3','g4','g5','g6','g7','g8','g9','g10'])
+        && d.games.g1 is bool && d.games.g2 is bool && d.games.g3 is bool && d.games.g4 is bool && d.games.g5 is bool && d.games.g6 is bool && d.games.g7 is bool && d.games.g8 is bool && d.games.g9 is bool && d.games.g10 is bool
+        && d.styles is map && d.styles.keys().hasOnly(['Cozy','Minimal','Pixel','Custom'])
+        && d.styles.Cozy is bool && d.styles.Minimal is bool && d.styles.Pixel is bool && d.styles.Custom is bool;
+    }
+    match /playableLetterSettings/{settingsId} {
+      allow get: if settingsId == 'public';
+      allow list, delete: if false;
+      allow create, update: if settingsId == 'public' && isCmsAdmin()
+        && validLetterSettings(request.resource.data);
+    }
+
     // Everything else in this database is PRIVATE by default.
     // If the database is SHARED with other applications, merge the rules
     // carefully instead of replacing their existing access policies.

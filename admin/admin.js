@@ -1,10 +1,11 @@
+import {renderLetterSettings, resetLetterSettings, letterSettingsDirty} from './playable-letter-settings.js';
 import { firebaseConfig, isFirebaseConfigured } from '../firebase/config.js';
 
 const $ = (id) => document.getElementById(id);
 const projectIds = ['playable-letter', 'livemo', 'our-quest', 'feel'];
 const pageIds = ['about', 'creator', 'privacy'];
 const pageName = { about: 'О MiFiL', creator: 'От создателя', privacy: 'Конфиденциальность' };
-const sectionName = { overview: 'Обзор', projects: 'Проекты', translations: 'Переводы', pages: 'Страницы', publish: 'Публикация' };
+const sectionName = { overview: 'Обзор', projects: 'Проекты', translations: 'Переводы', pages: 'Страницы', publish: 'Публикация', letter: 'Playable Letter' };
 const sourceKeys = { about: ['about', 'aboutText'], creator: ['creator', 'creatorText'], privacy: ['privacy', 'privacyText'] };
 const defaultLinks = {
   'playable-letter': 'playable-letter/',
@@ -388,6 +389,7 @@ function renderTab() {
     translations: 'Редактирование локализованных текстов для всех 16 языков.',
     pages: 'Существующие информационные страницы сайта.',
     publish: 'Контроль сохранения и публикации содержимого.',
+    letter: 'Управление публичными настройками подарков.',
   };
   $('breadcrumb').textContent = sectionName[tab];
   $('page-heading-title').textContent = sectionName[tab];
@@ -400,7 +402,10 @@ function renderTab() {
     else buttonNode.removeAttribute('aria-current');
   });
   ({ overview: renderOverview, projects: renderProjects, translations: renderTranslations,
-    pages: renderPages, publish: renderPublish })[tab](root);
+    pages: renderPages, publish: renderPublish, letter: parent => renderLetterSettings(parent,state) })[tab](root);
+  $('save-draft-btn').hidden = tab === 'letter';
+  $('publish-btn').hidden = tab === 'letter';
+  $('state-indicator').hidden = tab === 'letter';
   refreshSaveStatus();
 }
 function updateLayout() {
@@ -446,7 +451,7 @@ function wireUI() {
   $('save-draft-btn').addEventListener('click', saveDraft);
   $('publish-btn').addEventListener('click', publish);
   window.addEventListener('beforeunload', (event) => {
-    if (state.dirty) { event.preventDefault(); event.returnValue = ''; }
+    if (state.dirty || letterSettingsDirty()) { event.preventDefault(); event.returnValue = ''; }
   });
 }
 async function start() {
@@ -465,7 +470,9 @@ async function start() {
     state.db = firestoreSDK.getFirestore(app);
     authSDK.onAuthStateChanged(state.auth, async (user) => {
       if (!user) {
+        resetLetterSettings();
         state.user = null;
+        state.tab = 'overview';
         state.bundle = null;
         state.publicBundle = null;
         $('login-password').value = '';

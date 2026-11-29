@@ -1431,6 +1431,9 @@ const emotionalCopy = {
   }
 };
 for (const [lang,copy] of Object.entries(emotionalCopy)) Object.assign(translations[lang],copy);
+for (const [lang, copy] of Object.entries(window.MIFIL_LETTER_STAGE1_COPY || {})) {
+ if (translations[lang]) Object.assign(translations[lang], copy);
+}
 const supported = Object.keys(translations);
 let active = 'en';
 const storage = {

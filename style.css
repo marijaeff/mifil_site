@@ -201,7 +201,7 @@ button, select { font: inherit; }
   transition: opacity .42s ease;
   z-index: 60;
 }
-.transition.enter { opacity: 1; }
+.transition.enter { opacity: 0; } /* Preserve window zoom; disable the circular overlay. */
 
 .site-footer {
   min-height: 116px;
