@@ -99,13 +99,41 @@ service cloud.firestore {
         && p.mode == 'test' && p.active == true && p.expiresAt > request.time;
     }
     function portalDoc(id) { return get(/databases/$(database)/documents/playableLetterTestPortals/$(id)).data; }
+    // Stage 3.5.2: optional, count-only projection for older portals.
+    function validInitialFileCounts(p) {
+      let c = p.get('initialFileCounts', {});
+      return c is map && c.keys().hasOnly(p.targets)
+        && validInitialCount(c, 'general')
+        && validInitialCount(c, 'style')
+        && validInitialCount(c, 'letter')
+        && validInitialCount(c, 'voice')
+        && validInitialCount(c, 'g1')
+        && validInitialCount(c, 'g2')
+        && validInitialCount(c, 'g3')
+        && validInitialCount(c, 'g4')
+        && validInitialCount(c, 'g5')
+        && validInitialCount(c, 'g6')
+        && validInitialCount(c, 'g7')
+        && validInitialCount(c, 'g8')
+        && validInitialCount(c, 'g9')
+        && validInitialCount(c, 'g10')
+        && validInitialCount(c, 'custom1')
+        && validInitialCount(c, 'custom2')
+        && validInitialCount(c, 'custom3')
+        && validInitialCount(c, 'custom4');
+    }
+    function validInitialCount(c, k) {
+      let n = c.get(k, 0);
+      return n is int && n >= 0 && n <= 25;
+    }
     function validPortal(p) {
       return p.keys().hasAll(['schemaVersion','mode','email','active','expiresAt','status','progress','missing','targets','days','materialsReadyAt','message','updatedAt'])
-        && p.keys().hasOnly(['schemaVersion','mode','email','active','expiresAt','status','progress','missing','targets','days','materialsReadyAt','message','updatedAt'])
+        && p.keys().hasOnly(['schemaVersion','mode','email','active','expiresAt','status','progress','missing','targets','days','materialsReadyAt','message','updatedAt','initialFileCounts'])
         && p.schemaVersion == 1 && p.mode == 'test' && p.email is string && p.email.size() <= 254
         && p.active is bool && p.expiresAt is timestamp && p.status is string
         && p.progress is list && p.progress.size() <= 10 && p.missing is list && p.missing.size() <= 7
         && p.targets is list && p.targets.size() <= 9 && p.targets.hasOnly(['general','style','letter','voice','g1','g2','g3','g4','g5','g6','g7','g8','g9','g10','custom1','custom2','custom3','custom4'])
+        && validInitialFileCounts(p)
         && p.days is int && p.days >= 1 && p.days <= 367
         && (p.materialsReadyAt == null || p.materialsReadyAt is timestamp)
         && p.message is string && p.message.size() <= 2000 && p.updatedAt == request.time;

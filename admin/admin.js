@@ -1,4 +1,4 @@
-import {renderLetterOrders,resetLetterOrders} from './playable-letter-orders.js?v=3.5.1';
+import {renderLetterOrders,resetLetterOrders} from './playable-letter-orders.js?v=3.5.2';
 import {renderLetterSettings, resetLetterSettings, letterSettingsDirty} from './playable-letter-settings.js';
 import { firebaseConfig, isFirebaseConfigured } from '../firebase/config.js';
 
