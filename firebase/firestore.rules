@@ -87,9 +87,95 @@ service cloud.firestore {
         && request.resource.data.status == 'uploading';
       allow update: if isCmsAdmin() && validTestOrder(request.resource.data)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'status','updatedAt','materialsReadyAt','missing','progress','adminNote'
+          'status','updatedAt','materialsReadyAt','missing','progress','adminNote','files'
         ]);
       allow delete: if isCmsAdmin();
+    }
+
+    // Stage 3.3: read-only customer projection, distinct from private admin order.
+    function portalOwner(p) {
+      return request.auth != null && request.auth.token.email_verified == true
+        && request.auth.token.email is string && request.auth.token.email.lower() == p.email
+        && p.mode == 'test' && p.active == true && p.expiresAt > request.time;
+    }
+    function portalDoc(id) { return get(/databases/$(database)/documents/playableLetterTestPortals/$(id)).data; }
+    function validPortal(p) {
+      return p.keys().hasAll(['schemaVersion','mode','email','active','expiresAt','status','progress','missing','targets','days','materialsReadyAt','message','updatedAt'])
+        && p.keys().hasOnly(['schemaVersion','mode','email','active','expiresAt','status','progress','missing','targets','days','materialsReadyAt','message','updatedAt'])
+        && p.schemaVersion == 1 && p.mode == 'test' && p.email is string && p.email.size() <= 254
+        && p.active is bool && p.expiresAt is timestamp && p.status is string
+        && p.progress is list && p.progress.size() <= 10 && p.missing is list && p.missing.size() <= 7
+        && p.targets is list && p.targets.size() <= 9 && p.targets.hasOnly(['general','style','letter','voice','g1','g2','g3','g4','g5','g6','g7','g8','g9','g10','custom1','custom2','custom3','custom4'])
+        && p.days is int && p.days >= 1 && p.days <= 367
+        && (p.materialsReadyAt == null || p.materialsReadyAt is timestamp)
+        && p.message is string && p.message.size() <= 2000 && p.updatedAt == request.time;
+    }
+    function uploadOpen(p) { return portalOwner(p) && p.status in ['new','waiting_materials','in_progress','testing']; }
+    function validExtra(d, p) {
+      return d.keys().hasAll(['kind','key','name','type','size','text','state','createdAt'])
+        && d.keys().hasOnly(['kind','key','name','type','size','text','state','createdAt'])
+        && d.key in p.targets && d.name is string && d.name.size() <= 240
+        && d.createdAt == request.time
+        && ((d.kind == 'text' && d.type == '' && d.size == 0 && d.name == '' && d.text is string && d.text.size() > 0 && d.text.size() <= 5000 && d.state == 'uploaded')
+          || (d.kind == 'file' && d.name.size() > 0 && d.text == '' && d.size is int && d.size > 0 && d.size <= 10 * 1024 * 1024
+            && d.type is string && d.type.matches('^(image/(jpeg|png|webp|gif|avif|heic|heif)|audio/(mpeg|mp3|mp4|aac|wav|x-wav|ogg|webm|flac|x-m4a|m4a|aiff|x-aiff|3gpp))$') && d.state == 'reserved'));
+    }
+    match /playableLetterTestPortals/{orderId} {
+      allow get: if isCmsAdmin() || portalOwner(resource.data);
+      allow list: if false;
+      allow create, update: if isCmsAdmin() && validPortal(request.resource.data)
+        && exists(/databases/$(database)/documents/playableLetterTestOrders/$(orderId));
+      allow delete: if isCmsAdmin();
+      // Stage 3.5: messages, published delivery and bounded revision requests.
+      function buyer() { return portalOwner(portalDoc(orderId)); }
+      function actor(role) { return (role == 'admin' && isCmsAdmin()) || (role == 'buyer' && buyer()); }
+      function delivered() { return get(/databases/$(database)/documents/playableLetterTestPortals/$(orderId)/delivery/current).data; }
+      match /chat/{messageId} {
+        allow get, list: if isCmsAdmin() || buyer();
+        allow create: if actor(request.resource.data.role)
+          && request.resource.data.keys().hasOnly(['role','text','read','createdAt'])
+          && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 3000
+          && request.resource.data.read == false && request.resource.data.createdAt == request.time;
+        allow update: if ((resource.data.role == 'buyer' && isCmsAdmin()) || (resource.data.role == 'admin' && buyer()))
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']) && request.resource.data.read == true;
+        allow delete: if isCmsAdmin();
+      }
+      match /delivery/{docId} {
+        allow get: if docId == 'current' && (isCmsAdmin() || buyer());
+        allow list, delete: if isCmsAdmin();
+        allow create, update: if isCmsAdmin() && docId == 'current'
+          && exists(/databases/$(database)/documents/playableLetterTestOrders/$(orderId))
+          && request.resource.data.keys().hasOnly(['published','url','version','files','revisionLimit','updatedAt'])
+          && request.resource.data.published is bool && request.resource.data.url is string && request.resource.data.url.size() <= 2000
+          && request.resource.data.version is string && request.resource.data.version.matches('[a-f0-9-]{36}')
+          && request.resource.data.files is list && request.resource.data.files.size() <= 10
+          && request.resource.data.revisionLimit is int && request.resource.data.revisionLimit >= 1 && request.resource.data.revisionLimit <= 3
+          && request.resource.data.updatedAt == request.time
+          && ((request.resource.data.published == true && request.resource.data.url.matches('https://.+')
+            && get(/databases/$(database)/documents/playableLetterTestOrders/$(orderId)).data.status in ['ready','completed'])
+            || (request.resource.data.published == false && request.resource.data.url == '' && request.resource.data.files.size() == 0));
+      }
+      match /requests/{requestId} {
+        allow get, list: if isCmsAdmin() || buyer();
+        allow create: if buyer() && delivered().published == true
+          && request.resource.data.keys().hasOnly(['kind','text','state','createdAt'])
+          && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 3000
+          && request.resource.data.state == 'open' && request.resource.data.createdAt == request.time
+          && ((requestId == 'feedback' && request.resource.data.kind == 'feedback')
+          || (request.resource.data.kind == 'revision' && (requestId == 'r1' || (requestId == 'r2' && delivered().revisionLimit >= 2) || (requestId == 'r3' && delivered().revisionLimit >= 3))));
+        allow update: if isCmsAdmin() && resource.data.kind == 'revision'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state']) && request.resource.data.state == 'resolved';
+        allow delete: if isCmsAdmin();
+      }
+      match /uploads/{fileId} {
+        allow get, list: if isCmsAdmin() || portalOwner(portalDoc(orderId));
+        allow create: if fileId.matches('u00[1-9]|u010') && uploadOpen(portalDoc(orderId)) && validExtra(request.resource.data, portalDoc(orderId));
+        allow update: if isCmsAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['key']) && request.resource.data.key in portalDoc(orderId).targets;
+        allow update: if uploadOpen(portalDoc(orderId)) && resource.data.kind == 'file'
+          && resource.data.state == 'reserved' && request.resource.data.state == 'uploaded'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state']);
+        allow delete: if isCmsAdmin();
+      }
     }
 
     // Everything else in this database is PRIVATE by default.

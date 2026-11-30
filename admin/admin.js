@@ -1,4 +1,4 @@
-import {renderLetterOrders,resetLetterOrders} from './playable-letter-orders.js';
+import {renderLetterOrders,resetLetterOrders} from './playable-letter-orders.js?v=3.5.1';
 import {renderLetterSettings, resetLetterSettings, letterSettingsDirty} from './playable-letter-settings.js';
 import { firebaseConfig, isFirebaseConfigured } from '../firebase/config.js';
 
@@ -382,7 +382,9 @@ function renderPublish(parent) {
 function renderTab() {
   const root = $('tab-content');
   if (!state.bundle) return;
+  resetLetterOrders();
   root.replaceChildren();
+  root.classList.remove('pl-orders-open');
   const tab = state.tab;
   const descriptions = {
     overview: 'Всё важное о текущем содержимом MiFiL.',

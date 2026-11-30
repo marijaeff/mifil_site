@@ -16,6 +16,46 @@ service firebase.storage {
         && request.resource.size > 0 && request.resource.size <= 20 * 1024 * 1024
         && request.resource.contentType.matches('^(image/(jpeg|png|webp|gif|avif|heic|heif)|audio/(mpeg|mp3|mp4|aac|wav|x-wav|ogg|webm|flac|x-m4a|m4a|aiff|x-aiff|3gpp))$');
     }
+    // Customer supplemental files: two Firestore lookups, immutable slots.
+    function canUploadExtra(orderId, fileId) {
+      let p = firestore.get(/databases/(default)/documents/playableLetterTestPortals/$(orderId)).data;
+      let f = firestore.get(/databases/(default)/documents/playableLetterTestPortals/$(orderId)/uploads/$(fileId)).data;
+      return request.auth != null && request.auth.token.email_verified == true
+        && request.auth.token.email is string && request.auth.token.email.lower() == p.email
+        && p.mode == 'test' && p.active == true && p.expiresAt > request.time
+        && p.status in ['new','waiting_materials','in_progress','testing']
+        && f.kind == 'file' && f.state == 'reserved' && f.key in p.targets
+        && request.resource.size == f.size && request.resource.size > 0 && request.resource.size <= 10 * 1024 * 1024
+        && request.resource.contentType == f.type
+        && request.resource.contentType.matches('^(image/(jpeg|png|webp|gif|avif|heic|heif)|audio/(mpeg|mp3|mp4|aac|wav|x-wav|ogg|webm|flac|x-m4a|m4a|aiff|x-aiff|3gpp))$');
+    }
+    match /playableLetterTestUploads/{orderId}/{fileId} {
+      allow get, delete: if isCmsAdmin();
+      allow list, update: if false;
+      allow create: if request.auth != null && fileId.matches('u00[1-9]|u010') && canUploadExtra(orderId,fileId);
+    }
+    // Delivery files are private and versioned. Old versions are not readable by buyers.
+    function canReadDelivery(orderId, version) {
+      let p = firestore.get(/databases/(default)/documents/playableLetterTestPortals/$(orderId)).data;
+      return request.auth != null && (request.auth.token.email_verified == true
+        && request.auth.token.email is string && request.auth.token.email.lower() == p.email
+        && p.mode == 'test' && p.active == true && p.expiresAt > request.time
+        ? publishedVersion(orderId, version) : isCmsAdmin());
+    }
+    function publishedVersion(orderId, version) {
+      let d = firestore.get(/databases/(default)/documents/playableLetterTestPortals/$(orderId)/delivery/current).data;
+      return d.published == true && d.version == version;
+    }
+    match /playableLetterTestDelivery/{orderId}/{version}/{fileId} {
+      allow get: if request.auth != null && canReadDelivery(orderId,version);
+      allow create: if isCmsAdmin() && version.matches('[a-f0-9-]{36}') && fileId.matches('d00[1-9]|d010')
+        && firestore.exists(/databases/(default)/documents/playableLetterTestOrders/$(orderId))
+        && request.resource.size > 0 && request.resource.size <= 20 * 1024 * 1024
+        && request.resource.contentType.matches('^(application/pdf|image/(jpeg|png|webp)|audio/(mpeg|mp4|wav|x-wav|ogg))$');
+      allow update: if false;
+      allow delete: if isCmsAdmin();
+    }
+    match /playableLetterTestDelivery/{orderId}/{path=**} { allow list: if isCmsAdmin(); }
     match /{allPaths=**} { allow read, write: if false; }
   }
 }

@@ -1,6 +1,6 @@
 // Stage 3.2: admin-only test checkout. Never used for real payments.
 import {firebaseConfig,isFirebaseConfigured} from '../../firebase/config.js';
-import {buildTestOrder, makeManifest, quote, sameQuote} from '../test-order-model.mjs';
+import {buildTestOrder, makeManifest, quote, sameQuote} from '../test-order-model.mjs?v=3.4';
 const api={authorized:false,ready:false,reason:'',busy:false};
 window.PLTestOrders=api;
 const changed=()=>document.dispatchEvent(new CustomEvent('pl:test-auth'));
